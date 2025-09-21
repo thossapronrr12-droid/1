@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>บ้านขวัญข้าวต้มกุ๊ย - สั่งอาหารเดลิเวอรี่</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        body { font-family: 'Prompt', sans-serif; }
+        #map { height: 300px; }
+    </style>
+</head>
+<body class="bg-white text-gray-800">
+    <!-- Header -->
+    <header class="bg-red-600 text-white text-center p-6 shadow-lg">
+        <h1 class="text-3xl font-bold">บ้านขวัญข้าวต้มกุ๊ย</h1>
+        <p class="text-lg">สั่งอาหารเดลิเวอรี่</p>
+    </header>
+
+    <!-- Menu Section -->
+    <main class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="bg-blue-50 p-4 rounded-2xl shadow overflow-y-scroll h-[80vh]">
+            <h2 class="text-xl font-bold text-red-600 mb-3">เมนูอาหาร</h2>
+            <div id="menu" class="space-y-2"></div>
+        </section>
+
+        <!-- Cart Section -->
+        <section class="bg-blue-50 p-4 rounded-2xl shadow">
+            <h2 class="text-xl font-bold text-red-600 mb-3">ตะกร้าสินค้า</h2>
+            <ul id="cart" class="space-y-2"></ul>
+            <p class="mt-4 font-semibold">รวมอาหาร: <span id="foodTotal">0</span> บาท</p>
+
+            <div class="mt-4">
+                <label class="block">เลือกตำแหน่งของคุณบนแผนที่:</label>
+                <div id="map" class="rounded-lg mt-2"></div>
+            </div>
+
+            <p class="mt-2">ค่าส่ง: <span id="deliveryFee">0</span> บาท</p>
+            <p class="mt-2 font-bold">ราคารวมทั้งหมด: <span id="grandTotal">0</span> บาท</p>
+
+            <div class="mt-4">
+                <label class="block mb-1">วิธีการชำระเงิน:</label>
+                <select id="payment" class="border p-2 w-full">
+                    <option>เงินสดปลายทาง</option>
+                    <option>โอนผ่านบัญชีธนาคาร</option>
+                    <option>ชำระผ่าน PromptPay</option>
+                </select>
+            </div>
+
+            <button onclick="checkout()" class="mt-4 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700">ตรวจสอบสินค้า</button>
+        </section>
+    </main>
+
+    <!-- Script -->
+    <script>
+        // ร้านบ้านขวัญข้าวต้มกุ๊ย พิกัด
+        const shopLat = 13.320240986973953;
+        const shopLng = 99.82553791183524;
+
+        // เมนูทั้งหมด
+        const menuItems = [
+            // ต้มยำ
+            { category: "ต้มยำ", name: "ต้มยำรวม/กุ้ง/หมึก/ปลากะพง", price: 150 },
+            { category: "ต้มยำ", name: "ต้มเปรี้ยวปลาทู", price: 120 },
+            { category: "ต้มยำ", name: "ต้มยำไก่โบราณ", price: 120 },
+            { category: "ต้มยำ", name: "ตุ๋นกะหล่ำเห็ดหอม", price: 60 },
+            { category: "ต้มยำ", name: "ต้มแซ่บซุปเปอร์ขาไก่", price: 90 },
+            { category: "ต้มยำ", name: "แกงส้มผักรวมกุ้ง", price: 150 },
+            { category: "ต้มยำ", name: "แกงจืดเต้าหู้หมูสับ", price: 120 },
+            { category: "ต้มยำ", name: "กุ้งอบวุ้นเส้นจักรพรรดิ", price: 100 },
+            // ทอด
+            { category: "ทอด", name: "ฮ๋อยจ๊อปู", price: 100 },
+            { category: "ทอด", name: "ทอดมันปลาอินทรีย์", price: 90 },
+            { category: "ทอด", name: "ไก่รวมเค็มทะเลจีนใต้", price: 80 },
+            { category: "ทอด", name: "กุ้งชุบแป้งทอด", price: 100 },
+            { category: "ทอด", name: "กุ้งทอดกระเทียมพริกไทย", price: 100 },
+            { category: "ทอด", name: "กุ้งเชียงทอด", price: 60 },
+            { category: "ทอด", name: "ปลาสลิดแดดเดียวทอด", price: 80 },
+            { category: "ทอด", name: "ปลาชิ้วทอดสมุนไพร", price: 60 },
+            { category: "ทอด", name: "ปลากะพงทอดกระเทียมพริกไทย", price: 70 },
+            // พะโล้ + ซุป
+            { category: "พะโล้", name: "ซุปกระดูกหมูเห็ดหอมตุ๋นยาจีน", price: 70 },
+            { category: "พะโล้", name: "ซุปกระดูกหมูเยื่อไผ่ตุ๋นยาจีน", price: 70 },
+            { category: "พะโล้", name: "พะโล้รวม 100 ปี", price: 80 },
+            { category: "พะโล้", name: "ใส้หมู", price: 70 },
+            { category: "พะโล้", name: "คาจักตุ๋น 100 ปี", price: 80 },
+            { category: "พะโล้", name: "เลือด", price: 50 },
+            { category: "พะโล้", name: "เต้าหู้", price: 50 },
+            { category: "พะโล้", name: "เป็ดพะโล้", price: 120 },
+            // ยำ
+            { category: "ยำ", name: "ยำกุ้งทอดกรอบ", price: 100 },
+            { category: "ยำ", name: "ยำปลาอินทรีย์", price: 90 },
+            { category: "ยำ", name: "ยำกุ้งแห้ง", price: 90 },
+            { category: "ยำ", name: "ยำไข่เค็ม", price: 90 },
+            { category: "ยำ", name: "ยำหมูกรอบ", price: 80 },
+            { category: "ยำ", name: "ยำผักกูดทะเล", price: 120 },
+            { category: "ยำ", name: "ยำปลาสลิด", price: 80 },
+            { category: "ยำ", name: "ยำมะม่วง", price: 60 },
+            { category: "ยำ", name: "ยำไข่ดาว", price: 70 },
+            { category: "ยำ", name: "ยำไข่เยี่ยวม้า", price: 70 },
+            // ผัดผัก
+            { category: "ผัดผัก", name: "ผัดผักบุ้งไฟแดง", price: 60 },
+            { category: "ผัดผัก", name: "คะน้ำน้ำมันหอย", price: 60 },
+            { category: "ผัดผัก", name: "เห็ดหอมสดผัดซีอิ๊ว", price: 70 },
+            { category: "ผัดผัก", name: "กระหล่ำปลีผัดน้ำปลา", price: 60 },
+            { category: "ผัดผัก", name: "ดอกไม้กะเพราหมูกรอบ", price: 70 },
+            { category: "ผัดผัก", name: "ผัดผักรวมมิตร", price: 70 },
+            { category: "ผัดผัก", name: "หน่อไม้ฝรั่งผัดน้ำมันหอย", price: 90 },
+            { category: "ผัดผัก", name: "ข้าวโพดอ่อนผัดน้ำมันหอย", price: 70 },
+            // จานเดียว
+            { category: "จานเดียว", name: "ข้าวกะเพราหมูกรอบ", price: 60 },
+            { category: "จานเดียว", name: "ข้าวกะเพราไก่", price: 50 },
+            { category: "จานเดียว", name: "ข้าวผัดหมู", price: 50 },
+            { category: "จานเดียว", name: "ข้าวไข่เจียวหมูสับ", price: 50 },
+            { category: "จานเดียว", name: "ข้าวไข่เจียวกุ้ง", price: 60 },
+            { category: "จานเดียว", name: "ข้าวไข่เจียวรวมมิตร", price: 60 },
+            { category: "จานเดียว", name: "ข้าวผัดกุ้ง", price: 60 },
+            // เครื่องดื่ม
+            { category: "เครื่องดื่ม", name: "น้ำเปล่า", price: 10 },
+            { category: "เครื่องดื่ม", name: "น้ำแข็ง", price: 20 },
+            { category: "เครื่องดื่ม", name: "น้ำอัดลม", price: 20 },
+            { category: "เครื่องดื่ม", name: "เบียร์ช้าง", price: 65 },
+            { category: "เครื่องดื่ม", name: "เบียร์ลีโอ", price: 65 },
+            { category: "เครื่องดื่ม", name: "เบียร์สิงห์", price: 80 },
+            // ของหวาน
+            { category: "ของหวาน", name: "สละลอยแก้ว", price: 35 },
+            { category: "ของหวาน", name: "เฉาก๊วย", price: 35 },
+            { category: "ของหวาน", name: "แมงลักมะพร้าวอ่อน", price: 35 }
+        ];
+
+        let cart = [];
+
+        function renderMenu() {
+            const menuDiv = document.getElementById("menu");
+            menuDiv.innerHTML = "";
+            let currentCategory = "";
+            menuItems.forEach((item, index) => {
+                if (item.category !== currentCategory) {
+                    currentCategory = item.category;
+                    const h3 = document.createElement("h3");
+                    h3.className = "text-lg font-bold text-blue-700 mt-4";
+                    h3.innerText = currentCategory;
+                    menuDiv.appendChild(h3);
+                }
+                const div = document.createElement("div");
+                div.className = "flex justify-between items-center bg-white p-2 rounded shadow";
+                div.innerHTML = `
+                    <span>${item.name} - ${item.price} บาท</span>
+                    <button onclick="addToCart(${index})" class="bg-blue-600 text-white px-3 py-1 rounded">ใส่ตะกร้า</button>
+                `;
+                menuDiv.appendChild(div);
+            });
+        }
+
+        function addToCart(index) {
+            cart.push(menuItems[index]);
+            renderCart();
+        }
+
+        function renderCart() {
+            const cartUl = document.getElementById("cart");
+            cartUl.innerHTML = "";
+            let total = 0;
+            cart.forEach((item, i) => {
+                total += item.price;
+                const li = document.createElement("li");
+                li.className = "flex justify-between";
+                li.innerHTML = `${item.name} - ${item.price} บาท <button onclick="removeFromCart(${i})" class='text-red-600'>x</button>`;
+                cartUl.appendChild(li);
+            });
+            document.getElementById("foodTotal").innerText = total;
+            updateDelivery();
+        }
+
+        function removeFromCart(i) {
+            cart.splice(i, 1);
+            renderCart();
+        }
+
+        function haversine(lat1, lon1, lat2, lon2) {
+            const R = 6371; // km
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        let customerLat = null;
+        let customerLng = null;
+
+        function updateDelivery() {
+            let fee = 0;
+            if (customerLat && customerLng) {
+                const distance = haversine(shopLat, shopLng, customerLat, customerLng);
+                if (distance <= 3) {
+                    fee = 35;
+                } else {
+                    fee = 35 + Math.ceil(distance - 3) * 5;
+                }
+            }
+            document.getElementById("deliveryFee").innerText = fee;
+            const totalFood = parseInt(document.getElementById("foodTotal").innerText);
+            document.getElementById("grandTotal").innerText = totalFood + fee;
+        }
+
+        function checkout() {
+            alert("ตรวจสอบสินค้าเรียบร้อย! กรุณายืนยันการสั่งซื้อ");
+        }
+
+        // Map
+        const map = L.map('map').setView([shopLat, shopLng], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+        L.marker([shopLat, shopLng]).addTo(map).bindPopup('บ้านขวัญข้าวต้มกุ๊ย').openPopup();
+
+        let customerMarker;
+        map.on('click', function(e) {
+            customerLat = e.latlng.lat;
+            customerLng = e.latlng.lng;
+            if (customerMarker) {
+                map.removeLayer(customerMarker);
+            }
+            customerMarker = L.marker([customerLat, customerLng]).addTo(map).bindPopup('ตำแหน่งของคุณ').openPopup();
+            updateDelivery();
+        });
+
+        renderMenu();
+    </script>
+</body>
+</html>
